@@ -41,6 +41,7 @@ button[aria-pressed="true"]{border-color:var(--rad);box-shadow:inset 0 -3px 0 va
 .stats div b{display:block;font:700 22px "Chakra Petch",sans-serif}
 .tip{margin:6px 0;padding:8px 12px;border-left:4px solid var(--gold);background:var(--bg)}
 h3{margin:14px 0 8px;font-size:18px}
+.posbar{display:flex;gap:6px;flex-wrap:wrap;margin:8px 0}.posbar button{padding:4px 10px;font-size:14px}
 </style>
 </head>
 <body>
@@ -63,7 +64,7 @@ h3{margin:14px 0 8px;font-size:18px}
 </section>
 </div>
 <script>
-var API="https://api.opendota.com/api",CDN="https://cdn.cloudflare.steamstatic.com",D=[],M={},HB={},cur=null,PID="",RM=[];
+var API="https://api.opendota.com/api",CDN="https://cdn.cloudflare.steamstatic.com",D=[],M={},HB={},cur=null,PID="",RM=[],curPos="all";
 var RU={Carry:"Керрі",Support:"Підтримка",Initiator:"Ініціатор",Disabler:"Контроль",Nuker:"Нюкер",Durable:"Живучий",Escape:"Втеча",Pusher:"Пушер",Jungler:"Джанглер"};
 var AT={str:"Сила",agi:"Спритність",int:"Інтелект",all:"Універсал"};
 var PH=[["start","Старт"],["early","Рання гра"],["mid","Середина гри"],["late","Пізня гра"]];
@@ -90,7 +91,19 @@ function draw(){
   var h=HB[cur];
   if(!h){$("card").innerHTML="<p>Героїв не знайдено.</p>";return}
   $("card").innerHTML='<div class="head"><img src="'+CDN+esc(h.img)+'" alt=""><div><h2>'+esc(h.name)+'</h2><span class="mute">'+esc(AT[h.attr]||"")+" · "+h.roles.map(function(x){return esc(RU[x]||x)}).join(", ")+(h.winrate?" · вінрейт Divine+ "+h.winrate+"%":"")+"</span></div></div>"+
-  PH.map(function(p){return '<div class="phase"><b>'+p[1]+'</b><div class="items">'+itemsHtml(h.items[p[0]]||[])+"</div></div>"}).join("");
+  posBar(h)+phasesHtml(h);
+  Array.prototype.forEach.call($("card").querySelectorAll(".pb"),function(b){b.onclick=function(){curPos=b.dataset.p;draw()}});
+}
+function posBar(h){
+  if(!h.pos)return D.some(function(x){return x.pos})?"":'<p class="mute">Білди по позиціях з’являться після підключення токена Stratz.</p>';
+  var ks=Object.keys(h.pos).sort(),mx=0;ks.forEach(function(k){mx=Math.max(mx,h.pos[k].games)});
+  var ok=ks.filter(function(k){return h.pos[k].games>=mx*0.15});
+  return '<div class="posbar"><button class="pb" data-p="all" aria-pressed="'+(curPos==="all")+'">Загальний</button>'+ok.map(function(k){return '<button class="pb" data-p="'+k+'" aria-pressed="'+(curPos===k)+'">Позиція '+k+"</button>"}).join("")+"</div>";
+}
+function phasesHtml(h){
+  var P=h.pos&&h.pos[curPos];
+  if(curPos!=="all"&&P)return [["early","Рання гра"],["mid","Середина гри"],["late","Пізня гра"]].map(function(p){return '<div class="phase"><b>'+p[1]+'</b><div class="items">'+itemsHtml(P[p[0]]||[])+"</div></div>"}).join("");
+  return PH.map(function(p){return '<div class="phase"><b>'+p[1]+'</b><div class="items">'+itemsHtml(h.items[p[0]]||[])+"</div></div>"}).join("");
 }
 function showHero(id){$("q").value="";$("attr").value="";$("role").value="";cur=id;tab(1);draw();window.scrollTo(0,0)}
 // ---- Аналіз гравця ----
@@ -128,7 +141,7 @@ function render(pr,wl,rm,hs){
 }
 function analyze(i){
   var m=RM[i],o=$("mout");o.innerHTML='<p class="mute">Завантаження матчу…</p>';
-  J("/matches/"+m.match_id).then(function(d){
+  Promise.all([J("/matches/"+m.match_id),J("/benchmarks?hero_id="+m.hero_id).catch(function(){return null})]).then(function(rr){var d=rr[0],bm=rr[1];
     var pl=d.players.filter(function(x){return x.player_slot===m.player_slot})[0];
     if(!pl){o.innerHTML="<p>Не вдалося знайти гравця в матчі.</p>";return}
     var ids=[0,1,2,3,4,5].map(function(k){return pl["item_"+k]}).filter(Boolean);
@@ -137,9 +150,19 @@ function analyze(i){
     if(h)(h.items.mid||[]).concat(h.items.late||[]).forEach(function(x){if(pop.indexOf(x.n)<0)pop.push(x.n)});
     var have=mine.filter(function(x){return pop.indexOf(x.n)>-1}).length;
     var miss=h?(h.items.late||[]).concat(h.items.mid||[]).filter(function(x){return !mine.some(function(y){return y.n===x.n})}).slice(0,4):[];
+    var fx=[],mins=Math.max(m.duration/60,1);
+    function med(k){try{var a=bm.result[k];for(var q=0;q<a.length;q++)if(a[q].percentile===0.5)return a[q].value}catch(e){}return 0}
+    var g=med("gold_per_min"),xp=med("xp_per_min"),lh=med("last_hits_per_min"),lhm=(pl.last_hits||0)/mins;
+    if(g&&pl.gold_per_min<g*0.9)fx.push("Фарм: "+pl.gold_per_min+" GPM при медіані "+Math.round(g)+" для цього героя. Більше добивай, не пропускай хвилі та джунглі.");
+    if(xp&&pl.xp_per_min<xp*0.9)fx.push("Досвід: "+pl.xp_per_min+" XPM при медіані "+Math.round(xp)+". Частіше бувай на лінії та поруч із битвами.");
+    if(lh&&lhm<lh*0.8)fx.push("Добивання: "+lhm.toFixed(1)+" за хвилину при медіані "+lh.toFixed(1)+". Потренуй добивання на лінії.");
+    if(pl.deaths>=8)fx.push("Багато смертей ("+pl.deaths+"). Менше ризикуй без видимості й тримайся ближче до союзників.");
+    if(mine.length>2&&have<mine.length/2&&miss.length)fx.push("Предмети: з популярним білдом збігається лише "+have+" з "+mine.length+". Переглянь, чи варто було брати "+miss[0].n+".");
+    if(!fx.length)fx.push("Явних помилок не видно: показники не гірші за типові для цього героя.");
+    var fixHtml='<div class="phase"><b>Що виправити</b>'+fx.map(function(t){return '<div class="tip">'+esc(t)+"</div>"}).join("")+"</div>";
     o.innerHTML='<div class="card"><h3>Матч '+m.match_id+(h?", "+esc(h.name):"")+'</h3><div class="stats"><div><b>'+pl.kills+"/"+pl.deaths+"/"+pl.assists+'</b>K/D/A</div><div><b>'+pl.gold_per_min+'</b>GPM</div><div><b>'+pl.xp_per_min+'</b>XPM</div><div><b>'+(pl.last_hits||0)+'</b>добивань</div></div>'+
     '<div class="phase"><b>Ваші фінальні предмети</b><div class="items">'+(mine.length?mine.map(function(x){return '<div class="it'+(pop.indexOf(x.n)>-1?" ok":"")+'"><img src="'+CDN+esc(x.img)+'" alt=""><span>'+esc(x.n)+"</span></div>"}).join(""):'<span class="mute">Немає даних</span>')+"</div></div>"+
-    (h?'<div class="phase"><b>Збіг з популярним білдом: '+have+" з "+mine.length+'</b><span class="mute">Зелена рамка означає, що предмет є серед популярних для цього героя.</span></div><div class="phase"><b>Популярні предмети, яких не було</b><div class="items">'+itemsHtml(miss)+"</div></div>":"")+"</div>";
+    (h?'<div class="phase"><b>Збіг з популярним білдом: '+have+" з "+mine.length+'</b><span class="mute">Зелена рамка означає, що предмет є серед популярних для цього героя.</span></div><div class="phase"><b>Популярні предмети, яких не було</b><div class="items">'+itemsHtml(miss)+"</div></div>":"")+fixHtml+"</div>";
     o.scrollIntoView({behavior:"smooth"});
   }).catch(function(){o.innerHTML="<p>Не вдалося завантажити матч. Спробуйте пізніше.</p>"});
 }

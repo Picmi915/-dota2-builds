@@ -14,6 +14,8 @@ jobs:
         with:
           node-version: 20
       - run: node scripts/update-data.mjs
+        env:
+          STRATZ_API_TOKEN: ${{ secrets.STRATZ_API_TOKEN }}
       - run: |
           git config user.name "github-actions"
           git config user.email "actions@users.noreply.github.com"
