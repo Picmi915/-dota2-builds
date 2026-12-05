@@ -95,8 +95,17 @@ for (const h of stats) {
       if (++fails >= 3) { useStratz = false; console.warn("Stratz вимкнено до кінця запуску."); }
     }
   }
+  let mu = [];
+  try { mu = await get(`/heroes/${h.id}/matchups`); await sleep(1100); } catch (e) { console.warn(e.message); }
+  const rows = mu.filter((x) => x.games_played >= 50)
+    .map((x) => ({ id: x.hero_id, g: x.games_played, wr: Math.round((x.wins / x.games_played) * 1000) / 10 }))
+    .sort((a, b) => b.wr - a.wr);
   heroes.push({
     id: h.id,
+    dv: { p: pick, w: win },
+    pro: { p: h.pro_pick || 0, w: h.pro_win || 0, b: h.pro_ban || 0 },
+    best: rows.slice(0, 5),
+    worst: rows.slice(-5).reverse(),
     name: h.localized_name,
     img: clean(h.img),
     attr: h.primary_attr,

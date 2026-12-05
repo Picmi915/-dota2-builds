@@ -41,6 +41,12 @@ button[aria-pressed="true"]{border-color:var(--rad);box-shadow:inset 0 -3px 0 va
 .stats div b{display:block;font:700 22px "Chakra Petch",sans-serif}
 .tip{margin:6px 0;padding:8px 12px;border-left:4px solid var(--gold);background:var(--bg)}
 h3{margin:14px 0 8px;font-size:18px}
+.scroll{overflow-x:auto}table{border-collapse:collapse;width:100%;font-size:15px}th,td{padding:6px 8px;border-bottom:1px solid var(--line);text-align:left;white-space:nowrap}
+th button{padding:2px 6px;font-size:13px}
+.lnk{display:flex;align-items:center;gap:8px;border:0;background:none;padding:0;color:var(--ink)}.lnk img{width:48px;height:27px;border-radius:3px;object-fit:cover;background:var(--line)}
+.chips{display:flex;flex-wrap:wrap;gap:6px}.ch{display:flex;align-items:center;gap:6px;padding:4px 8px;font-size:14px}.ch img{width:40px;height:22px;border-radius:3px;object-fit:cover;background:var(--line)}
+.mini{width:44px;height:33px;border-radius:3px;object-fit:cover;background:var(--line)}
+.cols{display:grid;grid-template-columns:1fr 1fr;gap:16px}@media (max-width:720px){.cols{grid-template-columns:1fr}}
 .posbar{display:flex;gap:6px;flex-wrap:wrap;margin:8px 0}.posbar button{padding:4px 10px;font-size:14px}
 </style>
 </head>
@@ -48,7 +54,7 @@ h3{margin:14px 0 8px;font-size:18px}
 <div class="wrap">
 <h1>Dota 2: білди та аналіз гри</h1>
 <p class="mute" id="upd">Завантаження…</p>
-<div class="tabs"><button id="t1" aria-pressed="true">Герої та білди</button><button id="t2" aria-pressed="false">Аналіз гравця</button></div>
+<div class="tabs"><button id="t1" aria-pressed="true">Герої та білди</button><button id="t3" aria-pressed="false">Мета</button><button id="t4" aria-pressed="false">Про-матчі</button><button id="t2" aria-pressed="false">Аналіз гравця</button></div>
 <section id="v1">
 <div class="bar">
 <input id="q" type="search" placeholder="Пошук героя" aria-label="Пошук героя">
@@ -62,17 +68,19 @@ h3{margin:14px 0 8px;font-size:18px}
 <p class="mute">ID можна знайти в адресі профілю на OpenDota або Dotabuff (число в кінці). У грі має бути ввімкнено «Відкрити публічні дані матчів», інакше матчів не буде видно.</p>
 <div id="out"></div>
 </section>
+<section id="v3" hidden><p class="mute">Вінрейт і пік-рейт героїв у Divine+ та в професійних матчах. Натисніть на назву колонки, щоб відсортувати, а на героя, щоб відкрити його білд.</p><div id="meta"></div></section>
+<section id="v4" hidden><p class="mute">Останні професійні матчі. Натисніть матч, щоб побачити героїв і предмети гравців.</p><div id="pm"></div></section>
 </div>
 <script>
-var API="https://api.opendota.com/api",CDN="https://cdn.cloudflare.steamstatic.com",D=[],M={},HB={},cur=null,PID="",RM=[],curPos="all";
+var API="https://api.opendota.com/api",CDN="https://cdn.cloudflare.steamstatic.com",D=[],M={},HB={},cur=null,PID="",RM=[],curPos="all",PRO=null,MS="wr",MD=-1;
 var RU={Carry:"Керрі",Support:"Підтримка",Initiator:"Ініціатор",Disabler:"Контроль",Nuker:"Нюкер",Durable:"Живучий",Escape:"Втеча",Pusher:"Пушер",Jungler:"Джанглер"};
 var AT={str:"Сила",agi:"Спритність",int:"Інтелект",all:"Універсал"};
 var PH=[["start","Старт"],["early","Рання гра"],["mid","Середина гри"],["late","Пізня гра"]];
 function esc(s){return String(s).replace(/[&<>"']/g,function(c){return "&#"+c.charCodeAt(0)+";"})}
 function $(i){return document.getElementById(i)}
 function J(p){return fetch(API+p).then(function(r){if(!r.ok)throw new Error(r.status);return r.json()})}
-function tab(n){$("v1").hidden=n!==1;$("v2").hidden=n!==2;$("t1").setAttribute("aria-pressed",n===1);$("t2").setAttribute("aria-pressed",n===2)}
-$("t1").onclick=function(){tab(1)};$("t2").onclick=function(){tab(2)};
+function tab(n){[1,2,3,4].forEach(function(i){$("v"+i).hidden=i!==n;$("t"+i).setAttribute("aria-pressed",i===n)});if(n===3)drawMeta();if(n===4&&!PRO)loadPro()}
+[1,2,3,4].forEach(function(i){$("t"+i).onclick=function(){tab(i)}});
 fetch("data/heroes.json").then(function(r){return r.json()}).then(function(d){
   D=d.heroes;M=d.itemMap||{};D.forEach(function(h){HB[h.id]=h});
   $("upd").textContent="Дані оновлено: "+new Date(d.updated).toLocaleDateString("uk-UA")+". Оновлюються щодня.";
@@ -91,7 +99,8 @@ function draw(){
   var h=HB[cur];
   if(!h){$("card").innerHTML="<p>Героїв не знайдено.</p>";return}
   $("card").innerHTML='<div class="head"><img src="'+CDN+esc(h.img)+'" alt=""><div><h2>'+esc(h.name)+'</h2><span class="mute">'+esc(AT[h.attr]||"")+" · "+h.roles.map(function(x){return esc(RU[x]||x)}).join(", ")+(h.winrate?" · вінрейт Divine+ "+h.winrate+"%":"")+"</span></div></div>"+
-  posBar(h)+phasesHtml(h);
+  posBar(h)+phasesHtml(h)+counters(h);
+  Array.prototype.forEach.call($("card").querySelectorAll(".ch"),function(b){b.onclick=function(){showHero(+b.dataset.h)}});
   Array.prototype.forEach.call($("card").querySelectorAll(".pb"),function(b){b.onclick=function(){curPos=b.dataset.p;draw()}});
 }
 function posBar(h){
@@ -104,6 +113,42 @@ function phasesHtml(h){
   var P=h.pos&&h.pos[curPos];
   if(curPos!=="all"&&P)return [["early","Рання гра"],["mid","Середина гри"],["late","Пізня гра"]].map(function(p){return '<div class="phase"><b>'+p[1]+'</b><div class="items">'+itemsHtml(P[p[0]]||[])+"</div></div>"}).join("");
   return PH.map(function(p){return '<div class="phase"><b>'+p[1]+'</b><div class="items">'+itemsHtml(h.items[p[0]]||[])+"</div></div>"}).join("");
+}
+function counters(h){
+  if(!h.best||!h.best.length)return "";
+  function chips(l){return '<div class="chips">'+l.map(function(x){var o=HB[x.id];return o?'<button class="ch" data-h="'+o.id+'" title="'+x.g+' ігор"><img src="'+CDN+esc(o.img)+'" alt="">'+esc(o.name)+" "+x.wr+"%</button>":""}).join("")+"</div>"}
+  return '<div class="phase"><b>Сильний проти (вінрейт героя)</b>'+chips(h.best)+'</div><div class="phase"><b>Слабкий проти</b>'+chips(h.worst)+"</div>";
+}
+function drawMeta(){
+  if(!D.length){$("meta").innerHTML="<p>Дані героїв ще не завантажені.</p>";return}
+  var tm=D.reduce(function(s,h){return s+(h.dv?h.dv.p:0)},0)/10||1;
+  var rows=D.map(function(h){var dv=h.dv||{p:0,w:0},pr=h.pro||{p:0,w:0,b:0};return {h:h,wr:dv.p?dv.w/dv.p*100:0,pk:dv.p/tm*100,pp:pr.p,pw:pr.p?pr.w/pr.p*100:0,pb:pr.b}});
+  rows.sort(function(a,b){return MD*(a[MS]-b[MS])});
+  var cols=[["wr","Вінрейт Divine+"],["pk","Пік Divine+"],["pp","Про піки"],["pw","Про вінрейт"],["pb","Про бани"]];
+  $("meta").innerHTML='<div class="scroll"><table><thead><tr><th>Герой</th>'+cols.map(function(c){return '<th><button class="ms" data-k="'+c[0]+'" aria-pressed="'+(MS===c[0])+'">'+c[1]+"</button></th>"}).join("")+"</tr></thead><tbody>"+rows.map(function(r){return '<tr><td><button class="lnk" data-h="'+r.h.id+'"><img src="'+CDN+esc(r.h.img)+'" alt="" loading="lazy">'+esc(r.h.name)+"</button></td><td>"+r.wr.toFixed(1)+"%</td><td>"+r.pk.toFixed(1)+"%</td><td>"+r.pp+"</td><td>"+(r.pp?r.pw.toFixed(0)+"%":"—")+"</td><td>"+r.pb+"</td></tr>"}).join("")+"</tbody></table></div>";
+  Array.prototype.forEach.call($("meta").querySelectorAll(".ms"),function(b){b.onclick=function(){var k=b.dataset.k;if(MS===k)MD=-MD;else{MS=k;MD=-1}drawMeta()}});
+  Array.prototype.forEach.call($("meta").querySelectorAll(".lnk"),function(b){b.onclick=function(){showHero(+b.dataset.h)}});
+}
+function loadPro(){
+  $("pm").innerHTML='<p class="mute">Завантаження…</p>';
+  J("/proMatches").then(function(a){PRO=a.slice(0,30);drawPro()}).catch(function(){$("pm").innerHTML="<p>Не вдалося завантажити про-матчі. Спробуйте пізніше.</p>"});
+}
+function drawPro(){
+  $("pm").innerHTML=PRO.map(function(m,i){var rw=m.radiant_win;return '<button class="row" data-p="'+i+'"><span>'+esc(m.league_name||"Матч")+'</span><span><b class="'+(rw?"win":"")+'">'+esc(m.radiant_name||"Radiant")+'</b> проти <b class="'+(rw?"":"win")+'">'+esc(m.dire_name||"Dire")+"</b></span><span>"+mmss(m.duration)+'</span><span class="mute">'+new Date(m.start_time*1000).toLocaleDateString("uk-UA")+"</span></button>"}).join("")+'<div id="pd"></div>';
+  Array.prototype.forEach.call($("pm").querySelectorAll("[data-p]"),function(b){b.onclick=function(){proDetail(+b.dataset.p)}});
+}
+function proPlayer(p){
+  var h=HB[p.hero_id]||{name:"Герой",img:""};
+  var its=[0,1,2,3,4,5].map(function(k){return M[p["item_"+k]]}).filter(Boolean);
+  return '<div class="phase"><b>'+esc(p.name||p.personaname||"Гравець")+" · "+esc(h.name)+'</b><div class="items"><span class="mute">'+p.kills+"/"+p.deaths+"/"+p.assists+" · "+p.gold_per_min+" GPM</span>"+its.map(function(x){return '<img class="mini" title="'+esc(x.n)+'" src="'+CDN+esc(x.img)+'" alt="'+esc(x.n)+'">'}).join("")+"</div></div>";
+}
+function proDetail(i){
+  var m=PRO[i],o=$("pd");o.innerHTML='<p class="mute">Завантаження матчу…</p>';
+  J("/matches/"+m.match_id).then(function(d){
+    var r=d.players.filter(function(p){return p.player_slot<128}),q=d.players.filter(function(p){return p.player_slot>=128});
+    o.innerHTML='<div class="card"><h3>'+esc(m.league_name||"Матч")+'</h3><p class="mute"><a href="https://www.opendota.com/matches/'+m.match_id+'" target="_blank" rel="noopener">Відкрити на OpenDota</a></p><div class="cols"><div><h3>'+esc(m.radiant_name||"Radiant")+"</h3>"+r.map(proPlayer).join("")+"</div><div><h3>"+esc(m.dire_name||"Dire")+"</h3>"+q.map(proPlayer).join("")+"</div></div></div>";
+    o.scrollIntoView({behavior:"smooth"});
+  }).catch(function(){o.innerHTML="<p>Не вдалося завантажити матч.</p>"});
 }
 function showHero(id){$("q").value="";$("attr").value="";$("role").value="";cur=id;tab(1);draw();window.scrollTo(0,0)}
 // ---- Аналіз гравця ----
