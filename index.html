@@ -3,28 +3,31 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<title>Dota 2: білди</title>
+<title>Dota 2: білди та аналіз гри</title>
 <link href="https://fonts.googleapis.com/css2?family=Chakra+Petch:wght@500;700&family=Source+Sans+3:wght@400;600&display=swap" rel="stylesheet">
 <style>
-:root{color-scheme:light dark;--bg:#eef0ea;--panel:#fff;--ink:#1d2a2f;--mute:#5d6b70;--line:#d3d8d0;--gold:#a8801f;--rad:#3f8a4f}
-@media (prefers-color-scheme:dark){:root{--bg:#18222b;--panel:#223240;--ink:#e9e6dc;--mute:#9db0b8;--line:#33475a;--gold:#d8b45a;--rad:#6fbf7e}}
+:root{color-scheme:light dark;--bg:#eef0ea;--panel:#fff;--ink:#1d2a2f;--mute:#5d6b70;--line:#d3d8d0;--gold:#a8801f;--rad:#3f8a4f;--dire:#b0443a}
+@media (prefers-color-scheme:dark){:root{--bg:#18222b;--panel:#223240;--ink:#e9e6dc;--mute:#9db0b8;--line:#33475a;--gold:#d8b45a;--rad:#6fbf7e;--dire:#e0786c}}
 *{box-sizing:border-box}
+[hidden]{display:none!important}
 body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 "Source Sans 3",system-ui,sans-serif;padding:env(safe-area-inset-top,0) 0 env(safe-area-inset-bottom,0)}
-h1,h2{font-family:"Chakra Petch",system-ui,sans-serif;margin:0}
+h1,h2,h3{font-family:"Chakra Petch",system-ui,sans-serif;margin:0}
 .wrap{max-width:1000px;margin:auto;padding:20px}
 h1{font-size:clamp(26px,6vw,40px)}
 .mute{color:var(--mute);font-size:14px}
-.bar{display:flex;gap:8px;flex-wrap:wrap;margin:14px 0}
+.bar,.tabs{display:flex;gap:8px;flex-wrap:wrap;margin:14px 0}
 input,select,button{font:inherit;color:var(--ink);background:var(--panel);border:1px solid var(--line);border-radius:8px;padding:8px 12px}
 input{flex:1;min-width:140px}
+button{cursor:pointer}
+button[aria-pressed="true"]{border-color:var(--rad);box-shadow:inset 0 -3px 0 var(--rad)}
 :focus-visible{outline:3px solid var(--gold);outline-offset:2px}
 .grid{display:grid;grid-template-columns:260px 1fr;gap:20px;align-items:start}
 @media (max-width:720px){.grid{grid-template-columns:1fr}}
 .list{display:flex;flex-direction:column;gap:6px;max-height:70vh;overflow:auto}
-.hero{display:flex;align-items:center;gap:10px;width:100%;text-align:left;cursor:pointer;padding:6px}
-.hero img{width:64px;height:36px;object-fit:cover;border-radius:4px;background:var(--line)}
-.hero[aria-pressed="true"]{border-color:var(--rad);box-shadow:inset 0 -3px 0 var(--rad)}
-.card{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:20px}
+.hero,.row{display:flex;align-items:center;gap:10px;width:100%;text-align:left;padding:6px}
+.row{flex-wrap:wrap}.row span:nth-child(2){flex:1;min-width:90px}
+.hero img,.row img{width:64px;height:36px;object-fit:cover;border-radius:4px;background:var(--line)}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:20px;margin-bottom:16px}
 .head{display:flex;gap:14px;align-items:center;margin-bottom:10px}
 .head img{width:112px;height:63px;border-radius:6px;object-fit:cover;background:var(--line)}
 .phase{padding:12px 0;border-top:1px solid var(--line)}
@@ -32,43 +35,113 @@ input{flex:1;min-width:140px}
 .items{display:flex;flex-wrap:wrap;gap:8px}
 .it{width:64px;text-align:center;font-size:11px;line-height:1.2}
 .it img{width:64px;height:48px;border-radius:4px;object-fit:cover;background:var(--line);display:block;margin-bottom:2px}
+.it.ok img{outline:3px solid var(--rad)}
+.win{color:var(--rad);font-weight:600}.loss{color:var(--dire);font-weight:600}
+.stats{display:flex;gap:18px;flex-wrap:wrap;margin:10px 0}
+.stats div b{display:block;font:700 22px "Chakra Petch",sans-serif}
+.tip{margin:6px 0;padding:8px 12px;border-left:4px solid var(--gold);background:var(--bg)}
+h3{margin:14px 0 8px;font-size:18px}
 </style>
 </head>
 <body>
 <div class="wrap">
-<h1>Dota 2: білди та мета</h1>
+<h1>Dota 2: білди та аналіз гри</h1>
 <p class="mute" id="upd">Завантаження…</p>
+<div class="tabs"><button id="t1" aria-pressed="true">Герої та білди</button><button id="t2" aria-pressed="false">Аналіз гравця</button></div>
+<section id="v1">
 <div class="bar">
 <input id="q" type="search" placeholder="Пошук героя" aria-label="Пошук героя">
 <select id="attr" aria-label="Атрибут"><option value="">Усі атрибути</option><option value="str">Сила</option><option value="agi">Спритність</option><option value="int">Інтелект</option><option value="all">Універсал</option></select>
 <select id="role" aria-label="Роль"><option value="">Усі ролі</option></select>
 </div>
 <div class="grid"><div class="list" id="list"></div><article class="card" id="card" aria-live="polite"></article></div>
+</section>
+<section id="v2" hidden>
+<div class="bar"><input id="pid" inputmode="numeric" placeholder="ID акаунту, наприклад 123456789" aria-label="ID акаунту"><button id="go">Аналізувати</button></div>
+<p class="mute">ID можна знайти в адресі профілю на OpenDota або Dotabuff (число в кінці). У грі має бути ввімкнено «Відкрити публічні дані матчів», інакше матчів не буде видно.</p>
+<div id="out"></div>
+</section>
 </div>
 <script>
-var CDN="https://cdn.cloudflare.steamstatic.com",D=[],cur=null;
+var API="https://api.opendota.com/api",CDN="https://cdn.cloudflare.steamstatic.com",D=[],M={},HB={},cur=null,PID="",RM=[];
 var RU={Carry:"Керрі",Support:"Підтримка",Initiator:"Ініціатор",Disabler:"Контроль",Nuker:"Нюкер",Durable:"Живучий",Escape:"Втеча",Pusher:"Пушер",Jungler:"Джанглер"};
 var AT={str:"Сила",agi:"Спритність",int:"Інтелект",all:"Універсал"};
 var PH=[["start","Старт"],["early","Рання гра"],["mid","Середина гри"],["late","Пізня гра"]];
 function esc(s){return String(s).replace(/[&<>"']/g,function(c){return "&#"+c.charCodeAt(0)+";"})}
 function $(i){return document.getElementById(i)}
+function J(p){return fetch(API+p).then(function(r){if(!r.ok)throw new Error(r.status);return r.json()})}
+function tab(n){$("v1").hidden=n!==1;$("v2").hidden=n!==2;$("t1").setAttribute("aria-pressed",n===1);$("t2").setAttribute("aria-pressed",n===2)}
+$("t1").onclick=function(){tab(1)};$("t2").onclick=function(){tab(2)};
 fetch("data/heroes.json").then(function(r){return r.json()}).then(function(d){
-  D=d.heroes;$("upd").textContent="Дані оновлено: "+new Date(d.updated).toLocaleDateString("uk-UA")+". Оновлюються щодня.";
+  D=d.heroes;M=d.itemMap||{};D.forEach(function(h){HB[h.id]=h});
+  $("upd").textContent="Дані оновлено: "+new Date(d.updated).toLocaleDateString("uk-UA")+". Оновлюються щодня.";
   var rs={};D.forEach(function(h){h.roles.forEach(function(r){rs[r]=1})});
   Object.keys(rs).sort().forEach(function(r){var o=document.createElement("option");o.value=r;o.textContent=RU[r]||r;$("role").appendChild(o)});
   cur=D[0]?D[0].id:null;draw();
-}).catch(function(){$("upd").textContent="Дані ще не завантажені. Запустіть Update data у вкладці Actions на GitHub."});
+}).catch(function(){$("upd").textContent="Дані героїв ще не завантажені. Запустіть Update data у вкладці Actions на GitHub."});
 ["q","attr","role"].forEach(function(i){$(i).oninput=function(){draw()}});
+function itemsHtml(l){return l.length?l.map(function(i){return '<div class="it" title="'+esc(i.n)+'"><img src="'+CDN+esc(i.img)+'" alt="" loading="lazy"><span>'+esc(i.n)+"</span></div>"}).join(""):'<span class="mute">Немає даних</span>'}
 function draw(){
   var q=$("q").value.toLowerCase(),a=$("attr").value,r=$("role").value;
   var v=D.filter(function(h){return (!q||h.name.toLowerCase().indexOf(q)>-1)&&(!a||h.attr===a)&&(!r||h.roles.indexOf(r)>-1)});
   if(!v.some(function(h){return h.id===cur}))cur=v[0]?v[0].id:null;
-  $("list").innerHTML=v.map(function(h){return '<button class="hero" data-id="'+h.id+'" aria-pressed="'+(h.id===cur)+'"><img src="'+CDN+esc(h.img)+'" alt="" loading="lazy" onerror="this.style.visibility=\'hidden\'"><span>'+esc(h.name)+'</span></button>'}).join("");
+  $("list").innerHTML=v.map(function(h){return '<button class="hero" data-id="'+h.id+'" aria-pressed="'+(h.id===cur)+'"><img src="'+CDN+esc(h.img)+'" alt="" loading="lazy"><span>'+esc(h.name)+"</span></button>"}).join("");
   Array.prototype.forEach.call(document.querySelectorAll(".hero"),function(b){b.onclick=function(){cur=+b.dataset.id;draw()}});
-  var h=D.filter(function(x){return x.id===cur})[0];
+  var h=HB[cur];
   if(!h){$("card").innerHTML="<p>Героїв не знайдено.</p>";return}
   $("card").innerHTML='<div class="head"><img src="'+CDN+esc(h.img)+'" alt=""><div><h2>'+esc(h.name)+'</h2><span class="mute">'+esc(AT[h.attr]||"")+" · "+h.roles.map(function(x){return esc(RU[x]||x)}).join(", ")+(h.winrate?" · вінрейт Divine+ "+h.winrate+"%":"")+"</span></div></div>"+
-  PH.map(function(p){var l=h.items[p[0]]||[];return '<div class="phase"><b>'+p[1]+'</b><div class="items">'+(l.length?l.map(function(i){return '<div class="it" title="'+esc(i.n)+'"><img src="'+CDN+esc(i.img)+'" alt="" loading="lazy"><span>'+esc(i.n)+"</span></div>"}).join(""):'<span class="mute">Немає даних</span>')+"</div></div>"}).join("");
+  PH.map(function(p){return '<div class="phase"><b>'+p[1]+'</b><div class="items">'+itemsHtml(h.items[p[0]]||[])+"</div></div>"}).join("");
+}
+function showHero(id){$("q").value="";$("attr").value="";$("role").value="";cur=id;tab(1);draw();window.scrollTo(0,0)}
+// ---- Аналіз гравця ----
+try{var sv=localStorage.getItem("pid");if(sv)$("pid").value=sv}catch(e){}
+$("go").onclick=go;$("pid").onkeydown=function(e){if(e.key==="Enter")go()};
+function won(m){return (m.player_slot<128)===m.radiant_win}
+function avg(a,k){return a.length?a.reduce(function(s,x){return s+(x[k]||0)},0)/a.length:0}
+function mmss(s){return Math.floor(s/60)+":"+("0"+(s%60)).slice(-2)}
+function go(){
+  PID=$("pid").value.replace(/\D/g,"");if(!PID){$("out").innerHTML="<p>Введіть ID акаунту.</p>";return}
+  try{localStorage.setItem("pid",PID)}catch(e){}
+  $("out").innerHTML='<p class="mute">Завантаження…</p>';
+  Promise.all([J("/players/"+PID),J("/players/"+PID+"/wl"),J("/players/"+PID+"/recentMatches"),J("/players/"+PID+"/heroes")]).then(function(r){render(r[0],r[1],r[2],r[3])}).catch(function(){$("out").innerHTML="<p>Не вдалося отримати дані. Перевірте ID або спробуйте за хвилину.</p>"})
+}
+function render(pr,wl,rm,hs){
+  RM=rm;var p=pr.profile;
+  if(!p){$("out").innerHTML="<p>Акаунт не знайдено.</p>";return}
+  if(!rm.length){$("out").innerHTML="<p>У гравця <b>"+esc(p.personaname||PID)+"</b> не видно матчів. Увімкніть у Dota 2 параметр «Відкрити публічні дані матчів» і спробуйте знову.</p>";return}
+  var w=rm.filter(won).length,n=rm.length,total=wl.win+wl.lose;
+  var played=hs.filter(function(x){return x.games>0}).slice(0,60);
+  var tops=played.slice(0,5);
+  var good=played.filter(function(x){return x.games>=5}).sort(function(a,b){return b.win/b.games-a.win/a.games});
+  var tips=[];
+  if(avg(rm,"deaths")>=7)tips.push("У середньому "+avg(rm,"deaths").toFixed(1)+" смертей за гру. Спробуйте менше ризикувати без вижу та тримати ворота ближче до союзників.");
+  if(w/n<0.45)tips.push("Останні матчі закінчуються поразками частіше, ніж перемогами. Зосередьтеся на 2–3 героях, яких знаєте найкраще.");
+  if(good.length&&HB[good[0].hero_id])tips.push("Найкращий вінрейт ("+Math.round(good[0].win/good[0].games*100)+"%) на героєві "+esc(HB[good[0].hero_id].name)+". Грайте його частіше.");
+  if(good.length>1){var wr=good[good.length-1];if(HB[wr.hero_id]&&wr.win/wr.games<0.45)tips.push("Найгірший вінрейт ("+Math.round(wr.win/wr.games*100)+"%) на героєві "+esc(HB[wr.hero_id].name)+". Варто відкласти його або переглянути білд.")}
+  var html='<div class="card"><h2>'+esc(p.personaname||PID)+'</h2><div class="stats"><div><b>'+Math.round(wl.win/Math.max(total,1)*100)+'%</b>вінрейт за весь час ('+total+' ігор)</div><div><b>'+w+" з "+n+'</b>перемог в останніх матчах</div><div><b>'+avg(rm,"kills").toFixed(1)+"/"+avg(rm,"deaths").toFixed(1)+"/"+avg(rm,"assists").toFixed(1)+'</b>середній K/D/A</div><div><b>'+Math.round(avg(rm,"gold_per_min"))+'</b>середній GPM</div><div><b>'+Math.round(avg(rm,"xp_per_min"))+'</b>середній XPM</div></div>'+
+  (tips.length?"<h3>Поради</h3>"+tips.map(function(t){return '<div class="tip">'+t+"</div>"}).join(""):"")+"</div>";
+  html+='<div class="card"><h3>Найчастіші герої</h3>'+tops.map(function(x){var h=HB[x.hero_id];if(!h)return"";return '<button class="row" data-h="'+h.id+'"><img src="'+CDN+esc(h.img)+'" alt=""><span>'+esc(h.name)+"</span><span>"+x.games+" ігор</span><span>"+Math.round(x.win/x.games*100)+'%</span><span class="mute">білд →</span></button>'}).join("")+"</div>";
+  html+='<div class="card"><h3>Останні матчі</h3><p class="mute">Натисніть матч, щоб порівняти ваші предмети з популярним білдом героя.</p>'+rm.map(function(m,i){var h=HB[m.hero_id]||{name:"Герой "+m.hero_id,img:""},v=won(m);return '<button class="row" data-m="'+i+'"><img src="'+CDN+esc(h.img)+'" alt=""><span>'+esc(h.name)+'</span><span class="'+(v?"win":"loss")+'">'+(v?"Перемога":"Поразка")+"</span><span>"+m.kills+"/"+m.deaths+"/"+m.assists+"</span><span>"+m.gold_per_min+" GPM</span><span>"+mmss(m.duration)+"</span></button>"}).join("")+'</div><div id="mout"></div>';
+  $("out").innerHTML=html;
+  Array.prototype.forEach.call($("out").querySelectorAll("[data-h]"),function(b){b.onclick=function(){showHero(+b.dataset.h)}});
+  Array.prototype.forEach.call($("out").querySelectorAll("[data-m]"),function(b){b.onclick=function(){analyze(+b.dataset.m)}});
+}
+function analyze(i){
+  var m=RM[i],o=$("mout");o.innerHTML='<p class="mute">Завантаження матчу…</p>';
+  J("/matches/"+m.match_id).then(function(d){
+    var pl=d.players.filter(function(x){return x.player_slot===m.player_slot})[0];
+    if(!pl){o.innerHTML="<p>Не вдалося знайти гравця в матчі.</p>";return}
+    var ids=[0,1,2,3,4,5].map(function(k){return pl["item_"+k]}).filter(Boolean);
+    var mine=ids.map(function(x){return M[x]}).filter(Boolean);
+    var h=HB[m.hero_id],pop=[];
+    if(h)(h.items.mid||[]).concat(h.items.late||[]).forEach(function(x){if(pop.indexOf(x.n)<0)pop.push(x.n)});
+    var have=mine.filter(function(x){return pop.indexOf(x.n)>-1}).length;
+    var miss=h?(h.items.late||[]).concat(h.items.mid||[]).filter(function(x){return !mine.some(function(y){return y.n===x.n})}).slice(0,4):[];
+    o.innerHTML='<div class="card"><h3>Матч '+m.match_id+(h?", "+esc(h.name):"")+'</h3><div class="stats"><div><b>'+pl.kills+"/"+pl.deaths+"/"+pl.assists+'</b>K/D/A</div><div><b>'+pl.gold_per_min+'</b>GPM</div><div><b>'+pl.xp_per_min+'</b>XPM</div><div><b>'+(pl.last_hits||0)+'</b>добивань</div></div>'+
+    '<div class="phase"><b>Ваші фінальні предмети</b><div class="items">'+(mine.length?mine.map(function(x){return '<div class="it'+(pop.indexOf(x.n)>-1?" ok":"")+'"><img src="'+CDN+esc(x.img)+'" alt=""><span>'+esc(x.n)+"</span></div>"}).join(""):'<span class="mute">Немає даних</span>')+"</div></div>"+
+    (h?'<div class="phase"><b>Збіг з популярним білдом: '+have+" з "+mine.length+'</b><span class="mute">Зелена рамка означає, що предмет є серед популярних для цього героя.</span></div><div class="phase"><b>Популярні предмети, яких не було</b><div class="items">'+itemsHtml(miss)+"</div></div>":"")+"</div>";
+    o.scrollIntoView({behavior:"smooth"});
+  }).catch(function(){o.innerHTML="<p>Не вдалося завантажити матч. Спробуйте пізніше.</p>"});
 }
 </script>
 </body>
